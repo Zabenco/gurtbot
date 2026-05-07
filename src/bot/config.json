@@ -1,0 +1,8 @@
+{
+  "host": "localhost",
+  "port": 25565,
+  "username": "GurtBot",
+  "hideErrors": false,
+  "checkTimeoutInterval": 30000,
+  "respawn": true
+}

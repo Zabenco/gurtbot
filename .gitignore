@@ -1,0 +1,15 @@
+node_modules/
+package-lock.json
+server/world/
+server/world_nether/
+server/world_the_end/
+server/logs/
+server/crash-reports/
+server/ops.json
+server/whitelist.json
+server/banned-*.json
+server/usercache.json
+server/*.log
+*.session
+*.lock
+.DS_Store
