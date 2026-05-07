@@ -1,5 +1,3 @@
-// Event Handler - Manages all Minecraft events
-
 class EventHandler {
   constructor(bot, gurtBot) {
     this.bot = bot;
@@ -7,206 +5,104 @@ class EventHandler {
   }
 
   registerEvents() {
-    // Chat messages
-    this.bot.on('chat', (username, message) => {
-      this.handleChat(username, message);
-    });
-
-    // Whisper messages
-    this.bot.on('whisper', (username, message) => {
-      this.handleWhisper(username, message);
-    });
-
-    // Entity spawn
-    this.bot.on('entitySpawn', (entity) => {
-      this.handleEntitySpawn(entity);
-    });
-
-    // Entity death
-    this.bot.on('entityDead', (entity) => {
-      this.handleEntityDeath(entity);
-    });
-
-    // Health changes
-    this.bot.on('health', () => {
-      this.handleHealthChange();
-    });
-
-    // Death
-    this.bot.on('death', () => {
-      this.handleDeath();
-    });
-
-    // Kicked
-    this.bot.on('kicked', (reason) => {
-      console.log('[EventHandler] Bot was kicked:', reason);
-    });
-
-    // Physical damage
-    this.bot.on('physicsTick', () => {
-      // Called every physics tick
-    });
-
-    // Block interaction
-    this.bot.on('blockUpdate', (oldBlock, newBlock) => {
-      // World changed
-    });
-
-    // Inventory changes
-    this.bot.on('inventoryUpdate', () => {
-      this.gurtBot.memory?.updateInventory();
-    });
-
-    // Window open
-    this.bot.on('windowOpen', (window) => {
-      // Handle window opening
-    });
-
-    // Window close
-    this.bot.on('windowClose', (window) => {
-      // Handle window closing
-    });
-
-    // Collect block start
-    this.bot.on('collect', (entity) => {
-      // Started collecting something
-    });
-
-    console.log('[EventHandler] All events registered');
+    this.bot.on('chat', (username, msg) => this.handleChat(username, msg));
+    this.bot.on('whisper', (username, msg) => this.handleWhisper(username, msg));
+    this.bot.on('entitySpawn', (entity) => this.handleEntitySpawn(entity));
+    this.bot.on('entityDead', (entity) => this.handleEntityDeath(entity));
+    this.bot.on('death', () => this.handleDeath());
+    this.bot.on('kicked', (r) => console.log('[Event] Kicked:', r));
+    this.bot.on('physicTick', () => this.handlePhysics());
+    console.log('[Events] Registered');
   }
 
-  handleChat(username, message) {
-    // Don't respond to own messages
+  handleChat(username, msg) {
     if (username === this.bot.username) return;
-
-    console.log(`[Chat] ${username}: ${message}`);
-
-    // Log to memory
-    this.gurtBot.memory?.addChatLog(username, message);
-
-    // Check for commands or mentions
-    if (message.toLowerCase().includes('gurtbot')) {
-      this.handleMention(username, message);
+    console.log('[Chat] ' + username + ': ' + msg);
+    this.gurtBot.memory.rememberPlayer?.(username);
+    
+    if ((msg || '').toLowerCase().includes('gurtbot')) {
+      this.gurtBot.brain?.handleMention(username, msg);
     }
   }
 
-  handleWhisper(username, message) {
-    console.log(`[Whisper] ${username}: ${message}`);
-
-    // Parse command
-    if (message.startsWith('!')) {
-      this.handleCommand(username, message.slice(1));
-    } else {
-      // Let brain handle the conversation
-      this.gurtBot.brain?.handleConversation(username, message);
+  handleWhisper(username, msg) {
+    console.log('[Whisper] ' + username + ': ' + msg);
+    if (msg?.startsWith('!')) {
+      this.handleCommand(username, msg.slice(1));
     }
   }
 
-  handleMention(username, message) {
-    // Someone mentioned the bot
-    const context = {
-      type: 'mention',
-      username: username,
-      message: message,
-      time: Date.now()
-    };
-
-    this.gurtBot.brain?.react('player_mention', context);
-  }
-
-  handleCommand(username, command) {
-    const parts = command.split(' ');
-    const cmd = parts[0].toLowerCase();
+  handleCommand(username, cmd) {
+    const parts = cmd.split(' ');
+    const action = parts[0]?.toLowerCase();
     const args = parts.slice(1);
-
-    switch(cmd) {
+    
+    switch(action) {
       case 'status':
-        this.gurtBot.say(`Health: ${this.bot.health.toFixed(1)}, Pos: ${JSON.stringify(this.bot.entity.position)}`);
+        const s = this.gurtBot.getStatus();
+        this.bot.chat('Health: ' + s.health + ' | Phase: ' + s.phase + ' | Action: ' + (s.recommendedAction || 'none') + ' | Deaths: ' + (s.deaths || 0) + ' | Kills: ' + (s.kills || 0));
         break;
-      case 'come':
-        this.gurtBot.phaseManager?.setPhase('explore');
-        this.gurtBot.say('On my way!');
+      case 'stats':
+        const stats = this.gurtBot.learning?.getStats?.() || {};
+        this.bot.chat('Deaths: ' + stats.deaths + ' | Kills: ' + stats.kills + ' | Danger zones: ' + stats.dangerZones);
         break;
-      case 'follow':
-        this.gurtBot.phaseManager?.setPhase('follow', { target: username });
+      case 'learn':
+        this.bot.chat('I have learned from ' + (this.gurtBot.learning?.experience.totalDeaths || 0) + ' deaths and ' + (this.gurtBot.learning?.experience.totalKills || 0) + ' kills');
         break;
-      case 'stop':
-        this.gurtBot.phaseManager?.setPhase('idle');
-        this.gurtBot.say('Stopping.');
-        break;
-      case 'fight':
-        this.gurtBot.phaseManager?.setPhase('combat');
-        this.gurtBot.say('Entering combat mode.');
-        break;
-      case 'build':
-        const structure = args[0] || 'house';
-        this.gurtBot.phaseManager?.setPhase('build', { structure });
-        this.gurtBot.say(`Building ${structure}...`);
-        break;
-      case 'gather':
-        const resource = args[0] || 'wood';
-        this.gurtBot.phaseManager?.setPhase('gather', { resource });
-        this.gurtBot.say(`Gathering ${resource}...`);
-        break;
-      case 'tasks':
-        const tasks = this.gurtBot.taskManager?.getActiveTasks();
-        this.gurtBot.say(`Active tasks: ${tasks?.length || 0}`);
-        break;
-      case 'inventory':
-      case 'inv':
-        this.gurtBot.say(this.gurtBot.memory?.getInventorySummary() || 'Inventory empty');
-        break;
-      case 'help':
-        this.gurtBot.say('Commands: status, come, follow, stop, fight, build <type>, gather <resource>, tasks, inventory, help');
+      case 'kill':
+        this.bot.chat('Ow!');
         break;
       default:
-        this.gurtBot.say(`Unknown command: ${cmd}`);
+        this.bot.chat('Commands: !status, !stats, !learn');
     }
   }
 
   handleEntitySpawn(entity) {
-    // Entity types: player, mob, animal, object
+    if (!entity || entity === this.bot.entity) return;
+    
     if (entity.type === 'player') {
-      console.log(`[Entity] Player joined: ${entity.username}`);
-      this.gurtBot.brain?.react('player_join', { username: entity.username, entity });
+      console.log('[Entity] Player: ' + entity.username);
+      this.gurtBot.brain?.onPlayerJoin(entity);
     } else if (entity.type === 'mob') {
-      console.log(`[Entity] Mob spawned: ${entity.name}`);
-      this.gurtBot.brain?.react('mob_spawn', { name: entity.name, entity });
-      // Check if dangerous
-      if (this.isDangerous(entity)) {
-        this.gurtBot.brain?.react('threat_detected', { type: 'dangerous_mob', entity });
-      }
+      console.log('[Entity] Mob: ' + entity.name);
+      this.gurtBot.brain?.onMobSpawn(entity);
     } else if (entity.type === 'animal') {
-      console.log(`[Entity] Animal spawned: ${entity.name}`);
-      this.gurtBot.brain?.react('animal_nearby', { name: entity.name, entity });
+      console.log('[Entity] Animal: ' + entity.name);
     }
   }
 
   handleEntityDeath(entity) {
-    console.log(`[Entity] ${entity.name || entity.type} died`);
-    this.gurtBot.memory?.recordKill(entity);
-  }
-
-  handleHealthChange() {
-    const health = this.bot.health;
-    if (health < 4) {
-      this.gurtBot.brain?.react('low_health', { health });
+    console.log('[Entity] Died: ' + entity.name);
+    if (entity.type === 'mob' && entity.killer?.username === this.bot.username) {
+      const weapon = this.gurtBot.learning?.getBestWeapon?.();
+      this.gurtBot.learning?.onKill(entity, weapon?.name);
     }
   }
 
-  handleDeath() {
-    console.log('[EventHandler] Bot died!');
-    this.gurtBot.brain?.react('death', {});
-    this.gurtBot.say('I died... respawning...');
+  handlePhysics() {
+    const health = this.bot.health;
+    if (health < this.gurtBot.lastHealth - 2) {
+      this.gurtBot.brain?.onLowHealth(health);
+    }
+    this.gurtBot.lastHealth = health;
   }
 
-  isDangerous(entity) {
-    const dangerousMobs = [
-      'zombie', 'skeleton', 'spider', 'creeper', 'enderman',
-      'witch', 'phantom', 'drowned', 'husk', 'stray',
-      'vindicator', 'ravager', 'warden'
-    ];
-    return dangerousMobs.some(mob => entity.name?.includes(mob));
+  handleDeath() {
+    console.log('[Event] Bot died!');
+    const killer = this.findKiller();
+    this.gurtBot.learning?.onDeath(killer, this.bot.entity.position);
+    this.bot.chat('Ow I died... learning from this...');
+  }
+
+  findKiller() {
+    const entities = Object.values(this.bot.entities);
+    for (const e of entities) {
+      if (e.type === 'mob' && e.username !== this.bot.username) {
+        const dist = this.bot.entity.position.distanceTo(e.position);
+        if (dist < 5) return e.name;
+      }
+    }
+    return 'unknown';
   }
 }
 

@@ -1,0 +1,32 @@
+{
+  "knownLocations": [],
+  "knownPlayers": {
+    "GurtBot": {
+      "lastSeen": 1778132098985,
+      "firstMet": 1778132074148
+    }
+  },
+  "exploredAreas": [],
+  "learning": {
+    "experience": {
+      "totalDeaths": 1,
+      "totalKills": 0,
+      "mobsKilled": {},
+      "itemsCollected": {},
+      "buildsCompleted": 0,
+      "distanceTraveled": 0
+    },
+    "dangerZones": [
+      {
+        "x": -321,
+        "z": -100,
+        "radius": 15,
+        "deaths": 1,
+        "cause": "unknown",
+        "lastSeen": 1778133233626
+      }
+    ],
+    "safeZones": [],
+    "kills": []
+  }
+}

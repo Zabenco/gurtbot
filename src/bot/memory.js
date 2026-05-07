@@ -1,5 +1,3 @@
-// Memory - Persistent storage for bot knowledge
-
 const fs = require('fs');
 const path = require('path');
 
@@ -7,110 +5,68 @@ class Memory {
   constructor(bot) {
     this.bot = bot;
     this.dataDir = path.join(__dirname, '../../data/memory');
-    this.knownLocations = [];
-    this.knownPlayers = {};
-    this.chatLog = [];
-    this.exploredAreas = [];
-    this.buildsInProgress = [];
+    this.data = {};
     this.load();
   }
 
   load() {
     try {
-      if (fs.existsSync(this.dataDir)) {
-        const data = fs.readFileSync(path.join(this.dataDir, 'memory.json'), 'utf8');
-        const parsed = JSON.parse(data);
-        this.knownLocations = parsed.knownLocations || [];
-        this.knownPlayers = parsed.knownPlayers || {};
-        this.exploredAreas = parsed.exploredAreas || [];
+      fs.mkdirSync(this.dataDir, { recursive: true });
+      const memFile = path.join(this.dataDir, 'memory.json');
+      if (fs.existsSync(memFile)) {
+        this.data = JSON.parse(fs.readFileSync(memFile, 'utf8'));
       }
     } catch (e) {
-      console.log('[Memory] No saved memory found, starting fresh');
+      console.log('[Memory] Load error:', e.message);
     }
   }
 
   save() {
-    fs.mkdirSync(this.dataDir, { recursive: true });
-    const data = {
-      knownLocations: this.knownLocations,
-      knownPlayers: this.knownPlayers,
-      exploredAreas: this.exploredAreas,
-    };
-    fs.writeFileSync(path.join(this.dataDir, 'memory.json'), JSON.stringify(data, null, 2));
+    try {
+      fs.mkdirSync(this.dataDir, { recursive: true });
+      fs.writeFileSync(path.join(this.dataDir, 'memory.json'), JSON.stringify(this.data, null, 2));
+    } catch (e) {
+      console.log('[Memory] Save error:', e.message);
+    }
   }
 
-  rememberLocation(type, name, position) {
-    const existing = this.knownLocations.findIndex(l =>
-      l.type === type && l.name === name &&
-      l.position.x === Math.floor(position.x) &&
-      l.position.z === Math.floor(position.z)
-    );
+  read(key) {
+    return this.data[key] || null;
+  }
 
-    if (existing >= 0) {
-      this.knownLocations[existing].lastSeen = Date.now();
-    } else {
-      this.knownLocations.push({
-        type,
-        name,
-        position: { x: Math.floor(position.x), y: Math.floor(position.y), z: Math.floor(position.z) },
-        firstSeen: Date.now(),
-        lastSeen: Date.now(),
-      });
-    }
-
+  write(key, value) {
+    this.data[key] = value;
     this.save();
   }
 
-  findNearestLocation(type, name, position, range = 100) {
-    const matches = this.knownLocations.filter(l =>
-      (!type || l.type === type) &&
-      (!name || l.name === name) &&
-      position.distanceTo(l.position) <= range
-    ).sort((a, b) =>
-      position.distanceTo(a.position) - position.distanceTo(b.position)
-    );
-
-    return matches[0] || null;
+  rememberLocation(type, name, position) {
+    const key = type + '_' + name + '_' + Math.floor(position.x/10) + '_' + Math.floor(position.z/10);
+    this.data[key] = {
+      type, name,
+      position: { x: Math.floor(position.x), y: Math.floor(position.y), z: Math.floor(position.z) },
+      lastSeen: Date.now()
+    };
+    this.save();
   }
 
-  rememberPlayer(username, data = {}) {
-    this.knownPlayers[username] = {
+  findNearest(type, name, position, range = 100) {
+    const entries = Object.values(this.data).filter(d => 
+      d.type === type && d.name === name && position.distanceTo(d.position) < range
+    );
+    entries.sort((a, b) => position.distanceTo(a.position) - position.distanceTo(b.position));
+    return entries[0] || null;
+  }
+
+  rememberPlayer(username) {
+    this.data['player_' + username] = {
       lastSeen: Date.now(),
-      firstMet: this.knownPlayers[username]?.firstMet || Date.now(),
-      ...data,
+      firstMet: this.data['player_' + username]?.firstMet || Date.now()
     };
     this.save();
   }
 
   getPlayer(username) {
-    return this.knownPlayers[username] || null;
-  }
-
-  addChatLog(username, message) {
-    this.chatLog.push({
-      username,
-      message,
-      time: Date.now(),
-    });
-
-    // Keep last 100 messages
-    if (this.chatLog.length > 100) {
-      this.chatLog.shift();
-    }
-  }
-
-  markAreaExplored(x, z) {
-    const existing = this.exploredAreas.findIndex(a => a.x === x && a.z === z);
-    if (existing < 0) {
-      this.exploredAreas.push({ x, z, exploredAt: Date.now() });
-      this.save();
-    }
-  }
-
-  isAreaExplored(x, z, radius = 10) {
-    return this.exploredAreas.some(a =>
-      Math.abs(a.x - x) <= radius && Math.abs(a.z - z) <= radius
-    );
+    return this.data['player_' + username] || null;
   }
 
   getInventorySummary() {
@@ -119,29 +75,10 @@ class Memory {
     items.forEach(item => {
       counts[item.name] = (counts[item.name] || 0) + item.count;
     });
-    return Object.entries(counts).map(([name, count]) => `${name} x${count}`).join(', ') || 'Empty';
+    return Object.entries(counts).map(([name, count]) => name + ' x' + count).join(', ') || 'Empty';
   }
 
-  updateInventory() {
-    // Called when inventory changes
-  }
-
-  recordKill(entity) {
-    console.log(`[Memory] Recorded kill: ${entity.name || entity.type}`);
-  }
-
-  updateTick() {
-    // Periodic memory cleanup or update
-  }
-
-  clearMemory() {
-    this.knownLocations = [];
-    this.knownPlayers = {};
-    this.chatLog = [];
-    this.exploredAreas = [];
-    this.save();
-    console.log('[Memory] Memory cleared');
-  }
+  updateTick() {}
 }
 
 module.exports = { Memory };

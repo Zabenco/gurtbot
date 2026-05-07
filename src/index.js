@@ -1,97 +1,67 @@
-// GurtBot - Minecraft AI Bot
-// Main entry point
-
 const { createBot } = require('mineflayer');
 const pathfinder = require('mineflayer-pathfinder').pathfinder;
-const movements = require('mineflayer-pathfinder').movements;
-const fs = require('fs');
-const path = require('path');
+const { EventHandler } = require('./bot/events');
+const { Memory } = require('./bot/memory');
+const { PhaseManager } = require('./phases/phaseManager');
+const { TaskManager } = require('./tasks/taskManager');
+const { Brain } = require('./cognitive/brain');
+const { Perception } = require('./cognitive/perception');
+const { Learning } = require('./cognitive/learning');
 
-// Import subsystems
-const EventHandler = require('./src/bot/events');
-const Memory = require('./src/bot/memory');
-const PhaseManager = require('./src/phases/phaseManager');
-const TaskManager = require('./src/tasks/taskManager');
-const Brain = require('./src/cognitive/brain');
-const Perception = require('./src/cognitive/perception');
-
-// Configuration
 const CONFIG = {
-  host: 'localhost',
+  host: '127.0.0.1',
   port: 25565,
   username: 'GurtBot',
   hideErrors: false,
-  checkTimeoutInterval: 30000,
 };
 
 class GurtBot {
   constructor() {
     this.bot = null;
-    this.config = CONFIG;
-    this.memory = null;
-    this.eventHandler = null;
-    this.phaseManager = null;
-    this.taskManager = null;
-    this.brain = null;
-    this.perception = null;
     this.isConnected = false;
     this.tickInterval = null;
   }
 
   async start() {
-    console.log('[GurtBot] Starting up...');
-    console.log('[GurtBot] Version: 1.0.0');
-    console.log('[GurtBot] Connecting to Minecraft server...');
-
-    // Create bot instance
-    this.bot = createBot(this.config);
+    console.log('[GurtBot] Starting...');
+    console.log('[GurtBot] Version: 2.0 - Learning Edition');
+    
+    this.bot = createBot(CONFIG);
     this.bot.loadPlugin(pathfinder);
-
-    // Initialize subsystems
+    
     this.memory = new Memory(this.bot);
     this.perception = new Perception(this.bot);
-    this.brain = new Brain(this.bot, this.perception, this.memory);
-    this.phaseManager = new PhaseManager(this.bot, this.brain, this.memory);
+    this.learning = new Learning(this.bot, this.memory);
+    this.brain = new Brain(this.bot, this.perception, this.memory, this.learning);
+    this.phaseManager = new PhaseManager(this.bot, this.brain, this.memory, this.learning);
     this.taskManager = new TaskManager(this.bot, this.phaseManager);
     this.eventHandler = new EventHandler(this.bot, this);
-
-    // Set up event handlers
+    
     this.eventHandler.registerEvents();
-
-    // Handle spawn
+    
     this.bot.once('spawn', () => {
-      console.log('[GurtBot] Spawned in world!');
+      console.log('[GurtBot] Spawned!');
       this.isConnected = true;
-
-      // Set up pathfinder movements
-      const movements = new (require('mineflayer-pathfinder').movements)(this.bot);
-      this.bot.pathfinder.setMovements(movements);
-
-      // Start main loop
       this.startCognitiveLoop();
-
-      // Announce presence
-      this.bot.chat('GurtBot online. Powered by OpenClaw AI.');
+      this.bot.chat('GurtBot v2 online. Learning from my mistakes.');
     });
 
-    // Handle disconnect
     this.bot.on('end', (reason) => {
       console.log('[GurtBot] Disconnected:', reason);
       this.isConnected = false;
       this.stopCognitiveLoop();
-      this.reconnect();
+      console.log('[GurtBot] Respawning in 5s...');
+      setTimeout(() => this.start(), 5000);
     });
 
-    // Handle errors
     this.bot.on('error', (err) => {
       console.error('[GurtBot] Error:', err.message);
     });
   }
 
   startCognitiveLoop() {
-    // Main cognitive tick - runs every 500ms
     this.tickInterval = setInterval(() => {
-      if (this.isConnected && this.bot && this.bot.player) {
+      if (this.isConnected) {
         this.cognitiveTick();
       }
     }, 500);
@@ -106,75 +76,36 @@ class GurtBot {
 
   async cognitiveTick() {
     try {
-      // Update world perception
       await this.perception.update();
-
-      // Run brain decision making
       await this.brain.think();
-
-      // Update current phase behavior
       await this.phaseManager.tick();
-
-      // Process any active tasks
       await this.taskManager.tick();
-
-      // Update memory with new info
       await this.memory.updateTick();
-    } catch (error) {
-      // Don't let errors crash the bot
+      this.learning.updatePosition?.();
+    } catch (e) {
+      // Silent fail
     }
   }
 
-  reconnect() {
-    console.log('[GurtBot] Attempting to reconnect in 5 seconds...');
-    setTimeout(() => {
-      this.start();
-    }, 5000);
-  }
-
-  // API for sending messages to chat
-  say(message) {
-    if (this.bot && this.isConnected) {
-      this.bot.chat(message);
-    }
-  }
-
-  // Get bot status
   getStatus() {
+    const stats = this.learning.getStats?.() || {};
     return {
       connected: this.isConnected,
-      position: this.bot ? this.bot.entity.position : null,
-      health: this.bot ? this.bot.health : 0,
-      food: this.bot ? this.bot.food : 0,
-      currentPhase: this.phaseManager ? this.phaseManager.currentPhase : null,
-      activeTasks: this.taskManager ? this.taskManager.getActiveTasks().length : 0,
+      health: this.bot.health?.toFixed(1) || '?',
+      pos: this.bot.entity?.position,
+      phase: this.phaseManager.currentPhase,
+      ...stats
     };
-  }
-
-  // Assign a task to the bot
-  assignTask(task) {
-    console.log('[GurtBot] New task assigned:', task.type);
-    this.taskManager.addTask(task);
-  }
-
-  // Emergency stop
-  stop() {
-    console.log('[GurtBot] Shutting down...');
-    this.stopCognitiveLoop();
-    if (this.bot) {
-      this.bot.quit();
-    }
   }
 }
 
-// Start the bot
 const gurtBot = new GurtBot();
 gurtBot.start();
 
-// Handle process termination
 process.on('SIGINT', () => {
-  console.log('\n[GurtBot] Received SIGINT, shutting down gracefully...');
-  gurtBot.stop();
+  console.log('\n[GurtBot] Shutting down...');
+  gurtBot.stopCognitiveLoop();
+  if (gurtBot.bot) gurtBot.bot.quit();
   process.exit(0);
 });
 
